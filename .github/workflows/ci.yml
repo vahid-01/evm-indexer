@@ -1,0 +1,31 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      # The tests use a simulated chain and a local HTTP server: no network access is needed.
+      - run: ./gradlew test installDist --console=plain
+      - name: Report test failures
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, html, re
+          def esc(t):
+              return t.replace("%", "%25").replace(chr(13), "").replace(chr(10), "%0A")
+          for path in glob.glob("build/test-results/test/*.xml"):
+              text = open(path, encoding="utf-8").read()
+              for case, body in re.findall(r'<testcase name="([^"]*)"[^>]*>\s*<(?:failure|error)[^>]*>(.*?)</(?:failure|error)>', text, re.S):
+                  print(f"::error title={case[:80]}::{esc(html.unescape(body)[:1500])}")
+          PY
